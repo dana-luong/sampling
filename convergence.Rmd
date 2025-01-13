@@ -1,0 +1,81 @@
+---
+title: "convergence"
+output: html_document
+date: "2024-09-19"
+---
+# Convergence Diagnostics
+
+Generate ACF autocorrelation plots and trace plots and calculate Raftery-Lewis
+and Geweke diagnostics to assess the convergence of your sample.
+
+## Load samples and libraries
+```{r load}
+library(coda)
+library(dplyr)
+
+# Read in sample data from CSV file
+sample_id <- "CEU_female_0_NA12044_ERR009157_1"
+sample_file <- paste0("/Users/dluong/Documents/ctx/samples/xomics_models_122024/opt85/",sample_id, "_t-1_model_samples.csv")
+
+data <- read.csv(sample_file)
+
+```
+
+## Run convergence diagnostics
+```{r }
+biomass='biomass_reaction'
+output_dir <- "/Users/dluong/Documents/ctx/samples/xomics_models_122024/opt85/convergence/"
+
+# Initialize data frame to store outputs
+diagdict <- data.frame(
+    "sample_id" = character(),
+    "num_burn_in" = numeric(),
+    "min_sample_size" = numeric(),
+    "dependence_factor" = numeric(),
+    "geweke" = numeric()
+)
+
+diagdict[1, "sample_id"] <- sample_id
+
+# Select reaction to assess convergence
+# Here, interested in convergence of biomass reaction
+biomass_data <- data[[biomass]]
+MCMC = as.mcmc(biomass_data)
+
+# Generate ACF autocorrelation plot
+# Interpretation: high auto-correlation at end of sampling period indicates
+# non-convergence
+png(paste0(output_dir, sample_id, ".png"), width = 800, height = 600)
+acf(MCMC,main = paste("ACF plot -", biomass, "-",sample_id))
+dev.off()
+
+# Generate trace plot
+# Interpretation: patterns in traceplot indicate non-convergence
+png(paste0(output_dir, "trace_plot_", sample_id, ".png"), width = 800, height = 600)
+traceplot(MCMC,main = paste("Trace plot -", biomass, "-", sample_id))
+dev.off()
+
+# Calculate Raftery and Lewis diagnostic
+# Objective: how many samples are necessary to achieve accurate measurement?
+# Params:
+# q = quantile to estimate 
+# r = desired accuracy
+# s = probability of achieving accuracy
+# Outputs:
+# N = estimated number of samples needed for convergence
+# I = measure of autocorrelation (higher = non-convergence)
+rl = raftery.diag(MCMC, q=0.025, r=0.005, s=0.95, converge.eps=0.001)
+print(rl)
+diagdict[1, "num_burn_in"] <- rl$resmatrix[1]
+diagdict[1, "min_sample_size"] <- rl$resmatrix[3]
+diagdict[1, "dependence_factor"] <- rl$resmatrix[4]
+
+# Calculate Geweke diagnostic
+# Objective: Compare beginning and middle of sampling period
+# Output: z-score - |z|>1.96 indicates non-convergence
+gw <- geweke.diag(MCMC, frac1=0.1, frac2=0.5)
+diagdict[1, "geweke"] <- gw[1]
+
+# Write statistical diagnostic outputs
+write.csv(diagdict, paste0(output_dir, "conv_diagnostics.csv"), row.names = FALSE)
+```
