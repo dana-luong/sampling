@@ -1,0 +1,173 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+```{r}
+library(dplyr)
+library(factoextra)
+library(ggplot2)
+library(RColorBrewer)
+```
+
+```{r}
+# get computer hostname
+get_hostname <- function(){ 
+    return(as.character(Sys.info()["nodename"])) 
+} 
+hostname <- get_hostname()
+
+if (hostname == "danas-mbp.montefiore.org") {
+  library(factoextra)
+  outputPath <- "/Users/dluong/Documents/ctx/samples/xomics_models_122024/opt25/figures/"
+  inputPath <- "/Users/dluong/Documents/ctx/samples/xomics_models_122024"
+} else {
+  # if hpc then use
+  library(factoextra, lib='/gs/gsfs0/users/dluong/R')
+  outputPath <- "/gs/gsfs0/users/dluong/ctx/samples/xomics_models_122024/opt25/figures/"
+  inputPath <- "/gs/gsfs0/users/dluong/ctx/samples/xomics_models_122024"
+}
+```
+
+```{r setup, include=FALSE}
+# Save all figures to file
+knitr::opts_chunk$set(
+  fig.path = outputPath,   # Directory to save plots
+  dev = "png",            # Device type: "png", "pdf", "jpeg", etc.
+  fig.width = 7,          # Set default figure width (in inches)
+  fig.height = 5          # Set default figure height (in inches)
+)
+```
+
+```{r}
+# Read in samples and combine, add a label for model
+# file_paths <- apply(combinations <- expand.grid(1:2, 1:2), 1, function(x) paste0("/Users/dluong/Documents/chang/ctx/samples/CHRR/CEU_male_test", x[1], "_xomics_ind", x[2], "_samples.csv"))
+base_dir <- inputDir
+# Subdirectories to read from
+subdirs <- c("opt25", "opt50", "opt85")
+get_file_paths <- function(subdir) {
+ list.files(file.path(base_dir, subdir))
+}
+file_paths_list <- lapply(subdirs, get_file_paths)
+common_basenames <- Reduce(intersect, file_paths_list)
+
+# Filter file paths containing "CEU_male" and "YRI_male"
+ceu_male_paths <- grep("CEU_male", common_basenames, value = TRUE)
+yri_male_paths <- grep("YRI_male", common_basenames, value = TRUE)
+# Select a random subset of 10 from each group
+set.seed(123)
+selected_ceu_male <- sample(ceu_male_paths, size = min(10, length(ceu_male_paths)))
+selected_yri_male <- sample(yri_male_paths, size = min(10, length(yri_male_paths)))
+
+# Sample 10 individuals randomly
+basenames <- c(selected_ceu_male, selected_yri_male)
+current_subdir <- 'opt25'
+data_list <- lapply(file.path(base_dir, current_subdir, basenames), read.csv)
+
+# populations <- c("CEU_male", "CEU_female", "YRI_male", "YRI_female")
+populations <- c("CEU_male", "YRI_male")
+
+common_columns <- Reduce(intersect, lapply(data_list, names))
+combined_data <- data_list[[1]][, common_columns, drop = FALSE]
+for (i in 2:length(data_list)) {
+    combined_data <- rbind(combined_data, data_list[[i]][, common_columns, drop = FALSE])
+}
+
+
+```
+
+```{r}
+NUM_SAMPLES <- 5000;
+
+model_labels <- lapply(basenames, function(x) {
+  parts <- unlist(strsplit(x, "_"))  # Split by underscore
+  return(paste(parts[1:3], collapse = "_"))  # Combine the first two parts
+})
+
+# Replicate the labels based on NUM_SAMPLES
+model_labels <- rep(unlist(model_labels), each = NUM_SAMPLES)
+
+pop_model_labels <- sort(unlist(
+  lapply(populations, function(pop) {
+    rep(pop, 5000*length(grep(pop, basenames, value = TRUE))) # Replicate the population name
+  })
+))
+
+# Assert that population labels and file_paths are the same length
+stopifnot(5000*length(basenames) == length(model_labels))
+stopifnot(5000*length(basenames) == length(pop_model_labels))
+
+combined_data$model <- factor(model_labels)
+combined_data$pop <- factor(pop_model_labels)
+```
+
+
+```{r}
+pop_selected_data <- combined_data %>%
+  group_by(pop) %>%
+  slice_sample(n = 5000, replace = FALSE)
+# Row-wise (within-sample) normalization
+columns <- c(1, ncol(pop_selected_data))
+# Uses all columns besides last 2 (label) columns
+pop_pca_result <- prcomp(pop_selected_data[, -((ncol(pop_selected_data)-1):ncol(pop_selected_data))], center = TRUE, scale. = FALSE)
+
+selected_data <- combined_data %>%
+  group_by(model) %>%
+  slice_sample(n = 5000, replace = FALSE)
+# Row-wise (within-sample) normalization
+columns <- c(1, ncol(selected_data))
+# Uses all columns besides last 2 (label) columns
+pca_result <- prcomp(selected_data[, -((ncol(selected_data)-1):ncol(selected_data))], center = TRUE, scale. = FALSE)
+```
+
+```{r}
+fviz_eig(pca_result)
+```
+
+```{r}
+colors <- rainbow(20)
+fviz_pca_ind(pca_result,
+             axes = c(1,2),
+             geom.ind = "point", # Show points only (no text)
+             habillage= selected_data$model,
+             repel = TRUE,     # Avoid text overlapping
+             palette = colors,
+             legend.title = "Group",
+             geom.size=0.5
+             ) 
+
+colors <- rainbow(2)
+fviz_pca_ind(pca_result,
+             axes = c(1,2),
+             geom.ind = "point", # Show points only (no text)
+             habillage= selected_data$pop,
+             repel = TRUE,     # Avoid text overlapping
+             palette = colors,
+             legend.title = "Group",
+             geom.size=0.5
+             ) 
+```
+
+
+```{r}
+# Get the loadings (contributions of variables to the PCs)
+loadings <- pca_result$rotation
+top_n <- 10  # Choose the top n features you want to include
+top_features <- head(order(abs(loadings[,1]), decreasing = TRUE), top_n)  # Top features for PC1
+top_features2 <- head(order(abs(loadings[,2]), decreasing = TRUE), top_n)  # Top features for PC2
+
+top_features_combined <- unique(c(top_features, top_features2))
+fviz_pca_biplot(pca_result,
+                axes = c(1, 2),                # First and second principal components
+                select.var = list(name = rownames(loadings)[top_features_combined]), # Select only top features
+                geom = c("point", "text"),      # Show points and text (for the top features)
+                repel = TRUE,                  # Avoid text overlap
+                palette = "jco",               # Set color palette
+                legend.title = "Group"
+)
+
+#biplot(pca_result, scale=TRUE)
+```
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Cmd+Option+I*.
+
