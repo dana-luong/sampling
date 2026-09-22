@@ -1,27 +1,50 @@
 #!/bin/bash
+#SBATCH --exclude=cpu-845,cpu-846
 #SBATCH --partition normal
 #SBATCH --job-name=sample_mesa_group
 #SBATCH --time=48:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem-per-cpu=20gb
+#SBATCH --array=0-7%8
 
-#SBATCH --output=jobs/%j_%x.out
-#SBATCH --error=jobs/%j_%x.err
+#SBATCH --output=jobs/%A_%a_%x.out
+#SBATCH --error=jobs/%A_%a_%x.err
 
-module load matlab/R2024a-Update6
+source ~/.bashrc
+module load matlab/R2024a
 module load gurobi/11.03 
-module unload git
+export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
 
-MODEL_FILE='/gs/gsfs0/users/dluong/ctx/models/mesa/models_121125/cacgt0.mat'
+MODEL_DIR="/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_group"
+OUTPUT_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80_tiered/models_recon2608_atptmfix_group"
+
 # Specify thinning factor, increase this number if your samples are not converging
-NSTEPSPERPOINT=1000;
+NSTEPSPERPOINT=2000;
 # Specify percent of optimum biomass to restrict samples to
-OPT_BIOMASS_PERCENT=95;
+OPT_BIOMASS_PERCENT=80;
 
-# Specify directory to save samples files to
-# NOTE: make sure to include the backslash at the end of the filepath
-OUTPUT_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/models_121125/"
+mapfile -t MODEL_FILES < <(find "$MODEL_DIR" -maxdepth 1 -type f -name '*.mat' | sort)
+
+if [[ ${#MODEL_FILES[@]} -eq 0 ]]; then
+        echo "No model files found in ${MODEL_DIR}" >&2
+        exit 1
+fi
+
+TASK_ID=${SLURM_ARRAY_TASK_ID:-0}
+if [[ "$TASK_ID" -lt 0 || "$TASK_ID" -ge ${#MODEL_FILES[@]} ]]; then
+        echo "Invalid SLURM_ARRAY_TASK_ID: $TASK_ID" >&2
+        exit 2
+fi
+
+MODEL_FILE="${MODEL_FILES[$TASK_ID]}"
+
+if [[ ! -f "$MODEL_FILE" ]]; then
+        echo "Missing model file: $MODEL_FILE" >&2
+        exit 0
+fi
+
+mkdir -p "$OUTPUT_DIR"
 
 echo "### Running sampling for $MODEL_FILE ###"
 srun -u matlab -nodisplay -nosplash -r \
@@ -29,7 +52,7 @@ srun -u matlab -nodisplay -nosplash -r \
         OUTPUT_DIR = '$OUTPUT_DIR'; \
         NSTEPSPERPOINT = $NSTEPSPERPOINT; \
         OPT_BIOMASS_PERCENT = $OPT_BIOMASS_PERCENT; \
-        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_group.mlx'); \
+        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_group.m'); \
         quit;" 
 
 

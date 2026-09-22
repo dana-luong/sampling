@@ -1,49 +1,62 @@
 #!/bin/bash
-#SBATCH --partition normal
+
+#SBATCH --partition unlimited
 #SBATCH --job-name=sample_ind
 #SBATCH --time=48:00:00
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem-per-cpu=20gb
-#SBATCH --array=1-400%5
+#SBATCH --cpus-per-task=1
+#SBATCH --mem-per-cpu=8gb
+#SBATCH --array=0-399%20
 
-#SBATCH --output=jobs/%j_%x.out
-#SBATCH --error=jobs/%j_%x.err
-
-module load matlab/R2024a-Update6
-module unload git
+#SBATCH --output=jobs/%A_%a_%x.out
+#SBATCH --error=jobs/%A_%a_%x.err
 
 #MOSEK
 # export MOSEK_PATH="/gs/gsfs0/users/dluong/tools/mosek/11.0/toolbox/r2019b"
 # export MOSEKLM_LICENSE_FILE="/gs/gsfs0/users/dluong/tools/mosek/mosek.lic"
 
-# Set the group to generate models for
-MODEL_DIR='/gs/gsfs0/users/dluong/ctx/models/mesa/model_032726_batchcorrect'
-SAMPLE_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/model_032726_batchcorrect"
+source ~/.bashrc
+module load matlab/R2024a
+module load gurobi/11.03 
+export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
 
-# End the batch if the slurm array ID exceeds the number of subject IDs in the list
+# Set the group to generate models for
+MODEL_DIR='/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_ind'
+SAMPLE_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80/models_recon2608_atptmfix_ind"
+
 ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/all_subject_ids.txt"
-# Count the number of lines (subjects)
-NUM_SUBJECTS=$(wc -l < "$ID_FILE")
-# Check if SLURM_ARRAY_TASK_ID exceeds number of subjects
-if [ "$SLURM_ARRAY_TASK_ID" -gt "$NUM_SUBJECTS" ]; then
-    echo "SLURM_ARRAY_TASK_ID (${SLURM_ARRAY_TASK_ID}) exceeds number of subjects ($NUM_SUBJECTS). Exiting."
-    exit 0
+
+mkdir -p "$SAMPLE_DIR"
+
+if [ ! -f "$ID_FILE" ]; then
+    echo "ID file not found: $ID_FILE"
+    exit 1
 fi
 
-# Proceed with extracting the subject ID
-SUBJ_ID=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$ID_FILE")
+cd "$SLURM_SUBMIT_DIR"
+
+mapfile -t SUBJECT_IDS < "$ID_FILE"
+TASK_ID=${SLURM_ARRAY_TASK_ID:-0}
+if [[ "$TASK_ID" -lt 0 || "$TASK_ID" -ge ${#SUBJECT_IDS[@]} ]]; then
+    echo "Invalid SLURM_ARRAY_TASK_ID: $TASK_ID" >&2
+    exit 2
+fi
+
+SUBJ_ID="${SUBJECT_IDS[$TASK_ID]}"
 MODEL_FILE="$MODEL_DIR/${SUBJ_ID}.mat"
 if [ ! -f "$MODEL_FILE" ]; then
-    echo "Model file not found: $MODEL_FILE. Exiting."
+    echo "Model file not found: $MODEL_FILE. Skipping subject $SUBJ_ID."
     exit 0
 fi
 
-srun -u matlab -nodisplay -nosplash -r \
-        "SUBJECT_ID = '$SUBJ_ID'; \
-        MODEL_DIR = '$MODEL_DIR'; \
-        SAMPLE_DIR = '$SAMPLE_DIR'; \
-        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_ind.mlx'); \
-        quit;" 
+SAMPLE_FILE="$SAMPLE_DIR/cff_corrected_${SUBJ_ID}_samples.csv"
+if [ -f "$SAMPLE_FILE" ]; then
+    echo "Sample file already exists: $SAMPLE_FILE. Skipping subject $SUBJ_ID."
+    exit 0
+fi
+
+echo "Starting job for subject $SUBJ_ID with model $MODEL_FILE and sample output $SAMPLE_FILE"
+srun -u matlab -batch \
+    "SUBJECT_ID='$SUBJ_ID'; MODEL_DIR='$MODEL_DIR'; SAMPLE_DIR='$SAMPLE_DIR'; run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_ind.m');"
 
 
