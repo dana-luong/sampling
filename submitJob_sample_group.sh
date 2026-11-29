@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem-per-cpu=20gb
-#SBATCH --array=0-7%8
+#SBATCH --array=0-23%8
 
 #SBATCH --output=jobs/%A_%a_%x.out
 #SBATCH --error=jobs/%A_%a_%x.err
@@ -16,8 +16,8 @@ module load matlab/R2024a
 module load gurobi/11.03 
 export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
 
-MODEL_DIR="/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_group"
-OUTPUT_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80_tiered/models_recon2608_atptmfix_group"
+MODEL_DIR="${MODEL_DIR:-/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_group_v2}"
+OUTPUT_DIR="${OUTPUT_DIR:-/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80/models_recon2608_atptmfix_group_v2}"
 
 # Specify thinning factor, increase this number if your samples are not converging
 NSTEPSPERPOINT=2000;
@@ -52,7 +52,7 @@ srun -u matlab -nodisplay -nosplash -r \
         OUTPUT_DIR = '$OUTPUT_DIR'; \
         NSTEPSPERPOINT = $NSTEPSPERPOINT; \
         OPT_BIOMASS_PERCENT = $OPT_BIOMASS_PERCENT; \
-        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_group.m'); \
+        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sampling/sample_ctx_mesa_group.m'); \
         quit;" 
 
 
