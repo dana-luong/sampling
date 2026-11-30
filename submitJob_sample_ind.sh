@@ -26,6 +26,7 @@ SAMPLE_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80/models_
 
 # One task per line of ID_FILE (400 subjects). A task exits at once if the subject's CFF samples
 # exist, so resubmitting the full array only redoes unfinished subjects.
+# If a job dies, delete that subject's sample files before resubmitting.
 ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/all_subject_ids.txt"
 
 mkdir -p "$SAMPLE_DIR"
