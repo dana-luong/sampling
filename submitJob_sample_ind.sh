@@ -5,8 +5,8 @@
 #SBATCH --time=48:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-cpu=8gb
-#SBATCH --array=0-399%20
+#SBATCH --mem-per-cpu=12gb
+#SBATCH --array=0-10
 
 #SBATCH --output=jobs/%A_%a_%x.out
 #SBATCH --error=jobs/%A_%a_%x.err
@@ -24,7 +24,13 @@ export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
 MODEL_DIR='/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_ind'
 SAMPLE_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80/models_recon2608_atptmfix_ind"
 
-ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/all_subject_ids.txt"
+ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/missing_sample_ids.txt"
+MISSING_IDS_SCRIPT="/gs/gsfs0/users/dluong/ctx/scripts/sampling/find_missing_ids.py"
+
+python3 "$MISSING_IDS_SCRIPT" \
+    --models_dir "$MODEL_DIR" \
+    --samples_dir "$SAMPLE_DIR" \
+    --out_txt "$ID_FILE"
 
 mkdir -p "$SAMPLE_DIR"
 
@@ -58,5 +64,3 @@ fi
 echo "Starting job for subject $SUBJ_ID with model $MODEL_FILE and sample output $SAMPLE_FILE"
 srun -u matlab -batch \
     "SUBJECT_ID='$SUBJ_ID'; MODEL_DIR='$MODEL_DIR'; SAMPLE_DIR='$SAMPLE_DIR'; run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_ind.m');"
-
-

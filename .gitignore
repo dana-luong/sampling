@@ -1,5 +1,8 @@
 .DS_Store
 ._*
 jobs/*
-Sepulveda_2026/*
-
+__pycache__/
+# separate repo (dana-luong/dfa)
+dfa/
+# retired scripts, old logs and virtualenvs, kept locally only
+archive/

@@ -52,7 +52,7 @@ srun -u matlab -nodisplay -nosplash -r \
         OUTPUT_DIR = '$OUTPUT_DIR'; \
         NSTEPSPERPOINT = $NSTEPSPERPOINT; \
         OPT_BIOMASS_PERCENT = $OPT_BIOMASS_PERCENT; \
-        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sampling/sample_ctx_mesa_group.m'); \
+        run('/gs/gsfs0/users/dluong/ctx/scripts/sampling/sample_ctx_mesa_group.m'); \
         quit;" 
 
 
