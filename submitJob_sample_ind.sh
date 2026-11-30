@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem-per-cpu=12gb
-#SBATCH --array=0-10
+#SBATCH --array=0-399%20
 
 #SBATCH --output=jobs/%A_%a_%x.out
 #SBATCH --error=jobs/%A_%a_%x.err
@@ -24,13 +24,9 @@ export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
 MODEL_DIR='/gs/gsfs0/users/dluong/ctx/models/mesa/models_recon2608_atptmfix_ind'
 SAMPLE_DIR="/gs/gsfs0/users/dluong/ctx/samples/mesa/media_constrained_80/models_recon2608_atptmfix_ind"
 
-ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/missing_sample_ids.txt"
-MISSING_IDS_SCRIPT="/gs/gsfs0/users/dluong/ctx/scripts/sampling/find_missing_ids.py"
-
-python3 "$MISSING_IDS_SCRIPT" \
-    --models_dir "$MODEL_DIR" \
-    --samples_dir "$SAMPLE_DIR" \
-    --out_txt "$ID_FILE"
+# One task per line of ID_FILE (400 subjects). A task exits at once if the subject's CFF samples
+# exist, so resubmitting the full array only redoes unfinished subjects.
+ID_FILE="/gs/gsfs0/users/dluong/ctx/data/mesa/ids/all_subject_ids.txt"
 
 mkdir -p "$SAMPLE_DIR"
 
