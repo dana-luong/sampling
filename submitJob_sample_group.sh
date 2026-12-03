@@ -1,5 +1,4 @@
 #!/bin/bash
-#SBATCH --exclude=cpu-845,cpu-846
 #SBATCH --partition normal
 #SBATCH --job-name=sample_mesa_group
 #SBATCH --time=48:00:00
@@ -12,6 +11,7 @@
 #SBATCH --error=jobs/%A_%a_%x.err
 
 source ~/.bashrc
+module unload matlab 2>/dev/null   # ~/.bashrc loads the default MATLAB; samples use R2024a
 module load matlab/R2024a
 module load gurobi/11.03 
 export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"

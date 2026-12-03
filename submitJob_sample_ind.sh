@@ -16,6 +16,7 @@
 # export MOSEKLM_LICENSE_FILE="/gs/gsfs0/users/dluong/tools/mosek/mosek.lic"
 
 source ~/.bashrc
+module unload matlab 2>/dev/null   # ~/.bashrc loads the default MATLAB; samples use R2024a
 module load matlab/R2024a
 module load gurobi/11.03 
 export GRB_LICENSE_FILE="/gs/gsfs0/users/dluong/gurobi.lic"
