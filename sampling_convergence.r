@@ -1,27 +1,38 @@
-## Load samples and libraries
+## Per-subject convergence diagnostics for CHRR flux samples: Raftery-Lewis and Geweke on
+## biomass, Geweke z and ESS across all reactions, and per-subject ACF, trace, ESS and Geweke plots.
+## The across-model supplemental figure is made by plot_convergence.py.
+##
+## Usage: Rscript sampling_convergence.r [sample_dir] [id_file] [output_dir]
+## Defaults: personalized recon2608 models, all subject IDs, <sample_dir>/convergence
 library(coda)
-library(dplyr)
-install.packages('sns')
-library(sns)
 
 args <- commandArgs(trailingOnly = TRUE)
-group_name <- args[1]
-model_version <- args[2]
-cat("Group:", group_name, "\n")
-cat("Model version:", model_version, "\n")
+base <- '/gs/gsfs0/users/dluong/ctx'
+sample_dir <- if (length(args) >= 1) args[1] else file.path(base, 'samples/mesa/media_constrained_80/models_recon2608_atptmfix_ind')
+id_file <- if (length(args) >= 2) args[2] else file.path(base, 'data/mesa/ids/all_subject_ids.txt')
+output_dir <- if (length(args) >= 3) args[3] else file.path(sample_dir, 'convergence')
+output_dir <- paste0(sub('/+$', '', output_dir), '/')
+cat("Samples:", sample_dir, "\nSubject IDs:", id_file, "\nOutput:", output_dir, "\n")
+
+# sns adds the ISE estimate of ESS (its "coda" method is coda::effectiveSize); data.table reads faster
+has_sns <- requireNamespace('sns', quietly = TRUE)
+has_dt <- requireNamespace('data.table', quietly = TRUE)
+read_samples <- function(f) if (has_dt) data.table::fread(f, data.table = FALSE) else read.csv(f)
 
 plot_ess_dis <- function(data, sample_id, output_dir, sample_file_prefix) {
   # Calculate effective sample size for each column
-  ess_coda <- ess(data, method = "coda")
-  ess_ise <- ess(data, method = "ise")
+  ess_coda <- effectiveSize(as.matrix(data))
   # Save histogram of ESS (coda) to PNG
   pdf(paste0(output_dir, sample_file_prefix, sample_id, "_ess_coda_hist.pdf"), width = 8, height = 6)
   hist(ess_coda, main = paste("Histogram of ESS (coda method) for", sample_id), xlab = "ESS", col = "skyblue", breaks = 30)
   dev.off()
   # Save histogram of ESS (ise) to PNG
-  pdf(paste0(output_dir, sample_file_prefix, sample_id, "_ess_ise_hist.pdf"), width = 8, height = 6)
-  hist(ess_ise, main = paste("Histogram of ESS (ise method) for", sample_id), xlab = "ESS", col = "salmon", breaks = 30)
-  dev.off()
+  if (has_sns) {
+    ess_ise <- sns::ess(as.matrix(data), method = "ise")
+    pdf(paste0(output_dir, sample_file_prefix, sample_id, "_ess_ise_hist.pdf"), width = 8, height = 6)
+    hist(ess_ise, main = paste("Histogram of ESS (ise method) for", sample_id), xlab = "ESS", col = "salmon", breaks = 30)
+    dev.off()
+  }
 }
 
 plot_geweke_dis <- function(data, sample_id, output_dir, sample_file_prefix, SAVEPLOT) {
@@ -77,7 +88,7 @@ plot_acf_trace <- function(MCMC, reaction, sample_id, output_dir, sample_file_pr
 }
 
 ## Run Lewis Raftery, Geweke thresholds
-run_diagnostics <- function(reaction, sample_ids, group_name, sample_dir, output_dir, sample_file_prefix, SAVEPLOT=FALSE) {
+run_diagnostics <- function(reaction, sample_ids, sample_dir, output_dir, sample_file_prefix, SAVEPLOT=FALSE) {
   
   results <- data.frame(
     sample_id = rep(NA_character_, length(sample_ids)),
@@ -96,9 +107,9 @@ run_diagnostics <- function(reaction, sample_ids, group_name, sample_dir, output
   
   for (s_ind in seq(sample_ids)) {
     sample_id <- sample_ids[s_ind]
-    cat('Processing sample',sample_id,'from prefix',group_name)
+    cat('Processing sample', sample_id, '\n')
     
-    sample_file <- paste0(sample_dir,group_name,'/',sample_file_prefix,sample_id,'_opt95_samples.csv')
+    sample_file <- file.path(sample_dir, paste0(sample_file_prefix, sample_id, '_samples.csv'))
     print(sample_file)
     
     if (!file.exists(sample_file)) {
@@ -106,7 +117,7 @@ run_diagnostics <- function(reaction, sample_ids, group_name, sample_dir, output
       next
     }
     
-    data <- read.csv(sample_file)
+    data <- read_samples(sample_file)
     
     reaction_data <- data[[reaction]]
     MCMC = as.mcmc(reaction_data)
@@ -146,7 +157,8 @@ run_diagnostics <- function(reaction, sample_ids, group_name, sample_dir, output
     results[s_ind, 'pct_nonconverged'] <- geweke_result$pct_nonconverged
   }
   
-  write.csv(results, paste0(output_dir, group_name, '_conv_diagnostics.csv'), row.names = FALSE)
+  label <- if (sample_file_prefix == '') 'raw_' else sample_file_prefix
+  write.csv(results, paste0(output_dir, label, 'conv_diagnostics.csv'), row.names = FALSE)
   
 }
 
@@ -155,18 +167,15 @@ run_diagnostics <- function(reaction, sample_ids, group_name, sample_dir, output
 
 ## Select reaction to assess convergence
 reaction <- 'biomass_maintenance'
-sample_dir <- paste0('/gs/gsfs0/users/dluong/ctx/samples/mesa/', model_version, '/ind/')
-output_dir <- paste0('/gs/gsfs0/users/dluong/ctx/samples/mesa/', model_version, '/convergence/', group_name, "/")
-if (!dir.exists(output_dir)) {
-  dir.create(output_dir, recursive = TRUE)
-}
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
+subject_ids <- readLines(id_file)
+subject_ids <- subject_ids[nzchar(trimws(subject_ids))]
 
-subject_ids <- readLines(paste0('/gs/gsfs0/users/dluong/ctx/data/mesa/', group_name, '_subject_ids.txt'))
-
-# Run RF and Geweke diagnostics
-run_diagnostics(reaction, subject_ids, group_name, sample_dir, output_dir, 'cff_corrected_', TRUE) 
-run_diagnostics(reaction, subject_ids[1], gn, sample_dir, output_dir, '') 
+# Run RF and Geweke diagnostics: CFF-corrected samples for every subject, raw CHRR samples
+# for the first subject as a check (written to cff_corrected_ and raw_conv_diagnostics.csv)
+run_diagnostics(reaction, subject_ids, sample_dir, output_dir, 'cff_corrected_', TRUE)
+run_diagnostics(reaction, subject_ids[1], sample_dir, output_dir, '')
 
 if (length(warnings()) > 0) {
   print(warnings())
